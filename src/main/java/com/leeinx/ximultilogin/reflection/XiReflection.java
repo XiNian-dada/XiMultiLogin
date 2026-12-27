@@ -110,9 +110,26 @@ public class XiReflection {
         return f.getType().isPrimitive() || Modifier.isStatic(f.getModifiers()) || f.getType().equals(String.class);
     }
 
+    private static final String[] SESSION_SERVICE_CLASSES = new String[]{
+            "com.mojang.authlib.minecraft.MinecraftSessionService",
+            "com.mojang.authlib.minecraft.SessionService"
+    };
+
+    private static Class<?> resolveSessionServiceClass() throws ClassNotFoundException {
+        ClassNotFoundException last = null;
+        for (String className : SESSION_SERVICE_CLASSES) {
+            try {
+                return Class.forName(className);
+            } catch (ClassNotFoundException e) {
+                last = e;
+            }
+        }
+        throw last != null ? last : new ClassNotFoundException("SessionService class not found");
+    }
+
     public static Object getSessionService(Object minecraftServer) {
         try {
-            Class<?> sessionType = Class.forName("com.mojang.authlib.minecraft.MinecraftSessionService");
+            Class<?> sessionType = resolveSessionServiceClass();
             Object[] info = findSessionServiceHolder(minecraftServer, sessionType);
             if (info != null) {
                 Field wrapperField = (Field) info[1];
@@ -126,7 +143,7 @@ public class XiReflection {
 
     public static boolean setSessionService(Object minecraftServer, Object newService) {
         try {
-            Class<?> sessionType = Class.forName("com.mojang.authlib.minecraft.MinecraftSessionService");
+            Class<?> sessionType = resolveSessionServiceClass();
             Object[] info = findSessionServiceHolder(minecraftServer, sessionType);
             
             if (info == null) {

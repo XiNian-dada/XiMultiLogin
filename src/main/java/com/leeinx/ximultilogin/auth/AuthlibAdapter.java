@@ -25,7 +25,10 @@ public final class AuthlibAdapter {
 
     private static final Logger LOGGER = Bukkit.getLogger();
     private static final String GAME_PROFILE_CLASS = "com.mojang.authlib.GameProfile";
-    private static final String PROFILE_RESULT_CLASS = "com.mojang.authlib.yggdrasil.ProfileResult";
+    private static final String[] PROFILE_RESULT_CLASSES = new String[]{
+            "com.mojang.authlib.yggdrasil.ProfileResult",
+            "com.mojang.authlib.services.ProfileResult"
+    };
     private static final String PROPERTY_CLASS = "com.mojang.authlib.properties.Property";
     private static final String PROPERTY_MAP_CLASS = "com.mojang.authlib.properties.PropertyMap";
     private static final String MULTIMAP_CLASS = "com.google.common.collect.Multimap";
@@ -99,7 +102,7 @@ public final class AuthlibAdapter {
             return extractGameProfile(value);
         }
 
-        if (matchesClassName(expectedType, PROFILE_RESULT_CLASS)) {
+        if (isProfileResultClass(expectedType)) {
             Object profile = extractGameProfile(value);
             if (profile == null) {
                 return null;
@@ -404,29 +407,39 @@ public final class AuthlibAdapter {
     }
 
     private static Object createProfileResult(Object gameProfile) {
-        try {
-            Class<?> profileResultClass = Class.forName(PROFILE_RESULT_CLASS);
-            Constructor<?>[] constructors = profileResultClass.getDeclaredConstructors();
-            Arrays.sort(constructors, Comparator.comparingInt(Constructor::getParameterCount));
+        for (String className : PROFILE_RESULT_CLASSES) {
+            try {
+                Class<?> profileResultClass = Class.forName(className);
+                Constructor<?>[] constructors = profileResultClass.getDeclaredConstructors();
+                Arrays.sort(constructors, Comparator.comparingInt(Constructor::getParameterCount));
 
-            for (Constructor<?> constructor : constructors) {
-                Object[] arguments = buildFreshArguments(constructor.getParameterTypes(), gameProfile);
-                if (arguments == null) {
-                    continue;
-                }
+                for (Constructor<?> constructor : constructors) {
+                    Object[] arguments = buildFreshArguments(constructor.getParameterTypes(), gameProfile);
+                    if (arguments == null) {
+                        continue;
+                    }
 
-                try {
-                    constructor.setAccessible(true);
-                    return constructor.newInstance(arguments);
-                } catch (Exception ignored) {
+                    try {
+                        constructor.setAccessible(true);
+                        return constructor.newInstance(arguments);
+                    } catch (Exception ignored) {
+                    }
                 }
+            } catch (ClassNotFoundException ignored) {
+            } catch (Exception e) {
+                LOGGER.warning("AuthlibAdapter: Failed to create ProfileResult (" + className + "): " + e.getMessage());
             }
-        } catch (ClassNotFoundException ignored) {
-            return null;
-        } catch (Exception e) {
-            LOGGER.warning("AuthlibAdapter: Failed to create ProfileResult: " + e.getMessage());
         }
         return null;
+    }
+
+    private static boolean isProfileResultClass(Class<?> type) {
+        for (String className : PROFILE_RESULT_CLASSES) {
+            if (matchesClassName(type, className)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Object[] buildFreshArguments(Class<?>[] parameterTypes, Object replacementProfile) {
